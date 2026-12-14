@@ -1,0 +1,22 @@
+# Python cache
+_pycache_/
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Editor and test files
+.vscode/
+.pytest_cache/
