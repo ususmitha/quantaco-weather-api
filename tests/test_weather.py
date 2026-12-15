@@ -10,11 +10,12 @@ from fastapi.testclient import TestClient
 from openapi_schema_validator import OAS30Validator
 from openapi_spec_validator import validate
 from openapi_spec_validator.readers import read_from_filename
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
 from database import Base
+from create_db import seed_venues
 from main import app, get_db
 from models import Venue
 from weather_service import HOURLY_VARIABLES, WEATHER_API_URL
@@ -55,6 +56,27 @@ def api_with_engine(database):
             yield client, database
     finally:
         app.dependency_overrides.pop(get_db)
+
+
+def test_seed_venues_inserts_missing_and_updates_existing(tmp_path):
+    database = create_engine(f"sqlite:///{tmp_path / 'seed.db'}")
+    Base.metadata.create_all(database)
+    sessions = sessionmaker(bind=database, expire_on_commit=False)
+    with sessions.begin() as db:
+        db.add(Venue(id=1, name="Venue1", latitude=52.52, longitude=13.41))
+    with sessions.begin() as db:
+        seed_venues(db)
+    with sessions() as db:
+        venues = db.scalars(select(Venue).order_by(Venue.id)).all()
+
+    assert [
+        (venue.id, venue.name, venue.latitude, venue.longitude)
+        for venue in venues
+    ] == [
+        (1, "Shimla", 31.1048, 77.1734),
+        (2, "Mumbai", 19.076, 72.8777),
+        (3, "Hyderabad", 17.385, 78.4867),
+    ]
 
 
 @pytest.fixture(params=["sqlite", "postgresql"])

@@ -1,3 +1,5 @@
+from sqlalchemy.orm import Session
+
 from database import Base, SessionLocal, engine
 from models import Venue
 
@@ -8,13 +10,22 @@ SAMPLE_VENUES = (
 )
 
 
+def seed_venues(db: Session) -> None:
+    for venue_id, name, latitude, longitude in SAMPLE_VENUES:
+        venue = db.get(Venue, venue_id)
+        if venue is None:
+            db.add(Venue(id=venue_id, name=name, latitude=latitude, longitude=longitude))
+            continue
+        venue.name = name
+        venue.latitude = latitude
+        venue.longitude = longitude
+
+
 def main() -> None:
     Base.metadata.create_all(engine)
     with SessionLocal.begin() as db:
-        for venue_id, name, latitude, longitude in SAMPLE_VENUES:
-            if db.get(Venue, venue_id) is None:
-                db.add(Venue(id=venue_id, name=name, latitude=latitude, longitude=longitude))
-    print("Database initialized; missing sample venues seeded.")
+        seed_venues(db)
+    print("Database initialized; sample venues synchronized.")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ python create_db.py
 python -m uvicorn main:app --reload
 ```
 
-The initializer seeds Shimla, Mumbai, and Hyderabad with their city-center coordinates. Those coordinates are sent to Open-Meteo when weather is fetched. Existing venue rows are not overwritten.
+The initializer synchronizes Shimla, Mumbai, and Hyderabad with their city-center coordinates. Those coordinates are sent to Open-Meteo when weather is fetched. Existing rows with seed IDs 1-3 are updated.
 
 ## Try the API
 
