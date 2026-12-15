@@ -2,9 +2,9 @@ from database import Base, SessionLocal, engine
 from models import Venue
 
 SAMPLE_VENUES = (
-    (1, "Venue1", 52.52, 13.41),
-    (2, "Venue2", -30.0, 153.125),
-    (3, "Venue3", 44.4375, 26.125),
+    (1, "Shimla", 31.1048, 77.1734),
+    (2, "Mumbai", 19.0760, 72.8777),
+    (3, "Hyderabad", 17.3850, 78.4867),
 )
 
 

@@ -191,9 +191,16 @@ def test_failed_write_rolls_back(api, provider):
 def test_sql_audits_clean_data_and_flags_bad_rows(api, provider):
     client, database = api
     assert client.post("/weather/fetch", json=REQUEST).status_code == 200
-    queries = [query for query in (ROOT / "data_quality_checks.sql").read_text().split(";") if query.strip()]
+    sql = (ROOT / "data_quality_checks.sql").read_text()
+    exception_sql, _ = sql.split("-- Summary checks", maxsplit=1)
+    queries = [query for query in sql.split(";") if query.strip()]
+    exception_count = len([query for query in exception_sql.split(";") if query.strip()])
     with database.begin() as connection:
-        assert all(not connection.exec_driver_sql(query).fetchall() for query in queries)
+        results = [connection.exec_driver_sql(query).fetchall() for query in queries]
+        assert all(not rows for rows in results[:exception_count])
         connection.exec_driver_sql("UPDATE weather SET snow_depth = NULL, precipitation_probability = 101")
         connection.exec_driver_sql("DELETE FROM weather WHERE id = 1")
-        assert [len(connection.exec_driver_sql(query).fetchall()) for query in queries] == [0, 0, 47, 47, 1]
+        assert [
+            len(connection.exec_driver_sql(query).fetchall())
+            for query in queries[:exception_count]
+        ] == [0, 0, 47, 47, 1]
