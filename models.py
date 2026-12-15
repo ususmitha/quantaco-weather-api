@@ -1,55 +1,36 @@
-from sqlalchemy import (
-    Column,
-    Integer,
-    String,
-    Float,
-    DateTime,
-    ForeignKey,
-    UniqueConstraint
-)
+from datetime import datetime
+
+from sqlalchemy import ForeignKey, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
 
 
-# Venue table
 class Venue(Base):
     __tablename__ = "venues"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, nullable=False)
-    latitude = Column(Float, nullable=False)
-    longitude = Column(Float, nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    latitude: Mapped[float]
+    longitude: Mapped[float]
 
 
-# Weather table
 class Weather(Base):
     __tablename__ = "weather"
-
-    id = Column(Integer, primary_key=True, index=True)
-
-    venue_id = Column(
-        Integer,
-        ForeignKey("venues.id"),
-        nullable=False
-    )
-
-    observation_time = Column(DateTime, nullable=False)
-
-    temperature_2m = Column(Float)
-    relative_humidity_2m = Column(Float)
-    dew_point_2m = Column(Float)
-    apparent_temperature = Column(Float)
-    precipitation_probability = Column(Float)
-    precipitation = Column(Float)
-    rain = Column(Float)
-    showers = Column(Float)
-    snowfall = Column(Float)
-    snow_depth = Column(Float)
-
     __table_args__ = (
-        UniqueConstraint(
-            "venue_id",
-            "observation_time",
-            name="unique_venue_weather_time"
-        ),
+        UniqueConstraint("venue_id", "observation_time", name="unique_venue_weather_time"),
     )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venue_id: Mapped[int] = mapped_column(ForeignKey("venues.id"))
+    observation_time: Mapped[datetime]
+    temperature_2m: Mapped[float | None]
+    relative_humidity_2m: Mapped[float | None]
+    dew_point_2m: Mapped[float | None]
+    apparent_temperature: Mapped[float | None]
+    precipitation_probability: Mapped[float | None]
+    precipitation: Mapped[float | None]
+    rain: Mapped[float | None]
+    showers: Mapped[float | None]
+    snowfall: Mapped[float | None]
+    snow_depth: Mapped[float | None]

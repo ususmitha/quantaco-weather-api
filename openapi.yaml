@@ -1,0 +1,112 @@
+openapi: 3.0.3
+info:
+  title: Quantaco Weather Ingestion API
+  version: 1.0.0
+paths:
+  /weather/fetch:
+    post:
+      operationId: fetchWeather
+      summary: Fetch and save a venue's hourly weather
+      description: Dates are inclusive UTC calendar dates. Repeated requests update existing venue hours.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [venue_id, start_date, end_date]
+              properties:
+                venue_id:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                start_date:
+                  type: string
+                  format: date
+                end_date:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: The database transaction committed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, venue_id, venue_name, start_date, end_date, records_saved]
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  message:
+                    type: string
+                  venue_id:
+                    type: integer
+                  venue_name:
+                    type: string
+                  start_date:
+                    type: string
+                    format: date
+                  end_date:
+                    type: string
+                    format: date
+                  records_saved:
+                    type: integer
+                    minimum: 1
+                    description: Number of venue hours inserted or updated.
+        '404':
+          description: Venue not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid or missing input, including a reversed date range.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: array
+                    items:
+                      type: object
+                      required: [loc, msg, type]
+                      properties:
+                        loc:
+                          type: array
+                          items:
+                            oneOf:
+                              - type: string
+                              - type: integer
+                        msg:
+                          type: string
+                        type:
+                          type: string
+        '502':
+          description: Upstream request or data validation failed; no data saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Database operation failed; persistence could not be confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: Upstream request timed out; no data saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string

@@ -1,0 +1,78 @@
+name: Weather pipeline
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: weather
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: weather_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U weather"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+        env:
+          TEST_POSTGRES_URL: postgresql+psycopg://weather:local-ci-only@localhost:5432/weather_test
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: test
+    environment: production
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: weather-production
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT }}
+      REGION: ${{ vars.GCP_REGION }}
+      REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
+      CLOUD_SQL: ${{ vars.GCP_CLOUD_SQL_INSTANCE }}
+      RUNTIME_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Publish image and deploy
+        run: |
+          set -euo pipefail
+          : "${PROJECT:?}" "${REGION:?}" "${REPOSITORY:?}" "${CLOUD_SQL:?}" "${RUNTIME_ACCOUNT:?}"
+          registry="${REGION}-docker.pkg.dev"
+          image="${registry}/${PROJECT}/${REPOSITORY}/weather:${GITHUB_SHA}"
+          gcloud auth configure-docker "$registry" --quiet
+          docker build --tag "$image" .
+          docker push "$image"
+          gcloud run jobs deploy weather-init --image "$image" --project "$PROJECT" --region "$REGION" \
+            --service-account "$RUNTIME_ACCOUNT" --set-cloudsql-instances "$CLOUD_SQL" \
+            --set-secrets DATABASE_URL=weather-database-url:latest \
+            --command python --args create_db.py --max-retries 0 --quiet
+          gcloud run jobs execute weather-init --project "$PROJECT" --region "$REGION" --wait --quiet
+          gcloud run deploy quantaco-weather --image "$image" --project "$PROJECT" --region "$REGION" \
+            --service-account "$RUNTIME_ACCOUNT" --set-cloudsql-instances "$CLOUD_SQL" \
+            --set-secrets DATABASE_URL=weather-database-url:latest --no-allow-unauthenticated --quiet

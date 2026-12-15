@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!requirements.txt
+!main.py
+!schemas.py
+!database.py
+!models.py
+!weather_service.py
+!create_db.py

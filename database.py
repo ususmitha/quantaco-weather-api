@@ -1,21 +1,21 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+import os
 
-# SQLite database file
-DATABASE_URL = "sqlite:///./quantaco_weather.db"
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-# Create database engine
 engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
+    os.environ.get("DATABASE_URL", "sqlite:///./quantaco_weather.db"),
+    pool_pre_ping=True,
+    hide_parameters=True,
 )
 
-# Create database sessions
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys=ON")
 
-# Base class for database models
-Base = declarative_base()
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+
+class Base(DeclarativeBase):
+    pass

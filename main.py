@@ -1,11 +1,23 @@
-from fastapi import FastAPI, Depends, HTTPException
+import logging
+from collections.abc import Iterator
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from database import SessionLocal
 from models import Venue, Weather
-from schemas import WeatherRequest
-from weather_service import fetch_and_save_weather
+from schemas import WeatherRequest, WeatherSaved
+from weather_service import (
+    HOURLY_VARIABLES,
+    WeatherProviderError,
+    WeatherProviderTimeout,
+    fetch_and_save_weather,
+)
 
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Quantaco Weather API",
@@ -14,13 +26,15 @@ app = FastAPI(
 )
 
 
-# Database session dependency
-def get_db():
-    db = SessionLocal()
-    try:
+def get_db() -> Iterator[Session]:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()
+
+
+@app.exception_handler(SQLAlchemyError)
+def handle_database_error(request: Request, error: SQLAlchemyError) -> JSONResponse:
+    logger.error("Database operation failed for %s (%s)", request.url.path, type(error).__name__)
+    return JSONResponse(status_code=503, content={"detail": "Database operation failed"})
 
 
 @app.get("/")
@@ -36,10 +50,9 @@ def health_check():
     return {"status": "healthy"}
 
 
-# Get all registered venues
 @app.get("/venues")
 def get_venues(db: Session = Depends(get_db)):
-    venues = db.query(Venue).order_by(Venue.id).all()
+    venues = db.scalars(select(Venue).order_by(Venue.id))
 
     return [
         {
@@ -52,57 +65,47 @@ def get_venues(db: Session = Depends(get_db)):
     ]
 
 
-# Fetch and save weather data
-@app.post("/weather/fetch")
+@app.post("/weather/fetch", response_model=WeatherSaved)
 def fetch_weather(
     request: WeatherRequest,
     db: Session = Depends(get_db)
-):
-    # Find the requested venue
-    venue = db.query(Venue).filter(
-        Venue.id == request.venue_id
-    ).first()
-
-    if not venue:
-        raise HTTPException(
-            status_code=404,
-            detail="Venue not found"
-        )
+) -> WeatherSaved:
+    with db.begin():
+        venue = db.get(Venue, request.venue_id)
+        if venue is None:
+            raise HTTPException(status_code=404, detail="Venue not found")
+        venue_name = venue.name
 
     try:
-        saved_count = fetch_and_save_weather(
-            venue,
-            request.start_date,
-            request.end_date,
-            db
-        )
+        saved_count = fetch_and_save_weather(venue, request.start_date, request.end_date, db)
+    except WeatherProviderTimeout as error:
+        logger.warning("Weather request timed out for venue %s", request.venue_id)
+        raise HTTPException(504, "Weather provider timed out; no weather data saved") from error
+    except WeatherProviderError as error:
+        logger.warning("Weather provider failed for venue %s: %s", request.venue_id, error)
+        raise HTTPException(502, "Weather provider failed or returned invalid data; no weather data saved") from error
 
-        return {
-            "status": "success",
-            "message": "Weather data fetched and saved successfully",
-            "venue_id": venue.id,
-            "venue_name": venue.name,
-            "start_date": request.start_date,
-            "end_date": request.end_date,
-            "records_saved": saved_count
-        }
-
-    except Exception as error:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Weather processing or saving failed: {str(error)}"
-        )
+    return WeatherSaved(
+        status="success",
+        message="Weather data fetched and saved successfully",
+        venue_id=request.venue_id,
+        venue_name=venue_name,
+        start_date=request.start_date,
+        end_date=request.end_date,
+        records_saved=saved_count,
+    )
 
 
-# Retrieve stored weather records
 @app.get("/weather/{venue_id}")
 def get_weather(
     venue_id: int,
     db: Session = Depends(get_db)
 ):
-    records = db.query(Weather).filter(
-        Weather.venue_id == venue_id
-    ).order_by(Weather.observation_time).all()
+    records = db.scalars(
+        select(Weather)
+        .where(Weather.venue_id == venue_id)
+        .order_by(Weather.observation_time)
+    ).all()
 
     return {
         "venue_id": venue_id,
@@ -110,16 +113,7 @@ def get_weather(
         "weather_records": [
             {
                 "observation_time": record.observation_time,
-                "temperature_2m": record.temperature_2m,
-                "relative_humidity_2m": record.relative_humidity_2m,
-                "dew_point_2m": record.dew_point_2m,
-                "apparent_temperature": record.apparent_temperature,
-                "precipitation_probability": record.precipitation_probability,
-                "precipitation": record.precipitation,
-                "rain": record.rain,
-                "showers": record.showers,
-                "snowfall": record.snowfall,
-                "snow_depth": record.snow_depth
+                **{variable: getattr(record, variable) for variable in HOURLY_VARIABLES},
             }
             for record in records
         ]
