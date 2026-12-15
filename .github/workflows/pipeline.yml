@@ -38,7 +38,9 @@ jobs:
           TEST_POSTGRES_URL: postgresql+psycopg://weather:local-ci-only@localhost:5432/weather_test
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: test
     environment: production
     runs-on: ubuntu-latest
