@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  quality-checks:
-    name: Quality Checks
+  continuous-integration:
+    name: Continuous Integration
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -38,12 +38,12 @@ jobs:
         env:
           TEST_POSTGRES_URL: postgresql+psycopg://weather:local-ci-only@localhost:5432/weather_test
 
-  production-deployment:
-    name: Production Deployment
+  continuous-deployment:
+    name: Continuous Deployment
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: quality-checks
+    needs: continuous-integration
     environment: production
     runs-on: ubuntu-latest
     permissions:

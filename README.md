@@ -84,8 +84,8 @@ Run [data_quality_checks.sql](data_quality_checks.sql) against the ingestion dat
 
 The [GitHub Actions workflow](.github/workflows/pipeline.yml):
 
-1. Runs the **Quality Checks** job for pushes, pull requests, and manual workflow runs.
-2. Runs the **Production Deployment** job only after quality checks pass.
+1. Runs the **Continuous Integration** job for pushes, pull requests, and manual workflow runs.
+2. Runs the **Continuous Deployment** job only after continuous integration passes.
 3. Deploys automatically for pushes to `main`.
 4. Also supports a manual `workflow_dispatch` deployment from `main`.
 5. Builds and pushes an image tagged with the commit SHA.
