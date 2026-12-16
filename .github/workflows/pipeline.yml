@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  quality-checks:
+    name: Quality Checks
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -37,11 +38,12 @@ jobs:
         env:
           TEST_POSTGRES_URL: postgresql+psycopg://weather:local-ci-only@localhost:5432/weather_test
 
-  deploy:
+  production-deployment:
+    name: Production Deployment
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: test
+    needs: quality-checks
     environment: production
     runs-on: ubuntu-latest
     permissions:
